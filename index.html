@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>UK Handicap Engine</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@gradio/lite@5/dist/lite.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@gradio/lite@5/dist/lite.css" />
+</head>
+<body>
+
+<gradio-lite>
+<gradio-file name="app.py">
+import gradio as gr
+import re
+
+def parse_and_score(raw_text, days_str, track_flags, market_rank, form_flags):
+    lines = [line.strip() for line in raw_text.split("\n") if line.strip()]
+    if not lines:
+        return "⚠️ Please paste or type some horse data first!"
+    
+    output_html = "<div style='font-family: Arial, sans-serif;'>"
+    for idx, line in enumerate(lines):
+        match = re.match(r"^(\d+)[\s\.\,]+(.*)$", line)
+        if match:
+            horse_num = match.group(1)
+            horse_name = match.group(2).strip()
+        else:
+            horse_num = "-"
+            horse_name = line
+
+        wt_pts = max(0, 6 - idx)
+        days_pts = 0
+        if days_str.isdigit():
+            d = int(days_str)
+            if d <= 7: days_pts = 3
+            elif d <= 14: days_pts = 2
+            elif d <= 21: days_pts = 1
+
+        course_pts = 1 if "Course (+1)" in track_flags else 0
+        dist_pts = 1 if "Distance (+1)" in track_flags else 0
+        cd_pts = 5 if "C&D (+5)" in track_flags else 0
+
+        market_pts = 0
+        if market_rank == "1st Fav": market_pts = 6
+        elif market_rank == "2nd Fav": market_pts = 5
+        elif market_rank == "3rd Fav": market_pts = 4
+        elif market_rank == "4th Fav": market_pts = 3
+        elif market_rank == "5th Fav": market_pts = 2
+        elif market_rank == "6th Fav+": market_pts = 1
+
+        j_pts = 2 if "Jockey Form (+2)" in form_flags else 0
+        t_pts = 2 if "Trainer Form (+2)" in form_flags else 0
+        combo_pts = 4 if "J+T Combo (+4)" in form_flags else 0
+
+        total_pts = wt_pts + days_pts + course_pts + dist_pts + cd_pts + market_pts + j_pts + t_pts + combo_pts
+        
+        output_html += f"""
+        <div style='background: white; border-radius: 12px; padding: 15px; margin-bottom: 12px; border-left: 5px solid #2980b9; box-shadow: 0 2px 4px rgba(0,0,0,0.05);'>
+            <div style='display: flex; justify-content: space-between; align-items: center;'>
+                <span style='font-size: 16px; font-weight: bold; color: #2c3e50;'>#{horse_num} {horse_name}</span>
+                <span style='background: #2ecc71; color: white; padding: 4px 10px; border-radius: 20px; font-weight: bold; font-size: 14px;'>{total_pts} Pts</span>
+            </div>
+            <div style='margin-top: 8px; font-size: 12px; color: #7f8c8d; display: flex; justify-content: space-between;'>
+                <span>Top6 Weight Base: +{wt_pts} Pts</span>
+                <span style='color: #16a085; font-weight: bold;'>Stake: 10p</span>
+            </div>
+        </div>
+        """
+    output_html += "</div>"
+    return output_html
+
+with gr.Blocks(theme=gr.themes.Soft(), title="UK Handicap Engine") as demo:
+    gr.Markdown("# 🏇 UK Flat Handicap Ratings Engine")
+    with gr.Row():
+        with gr.Column():
+            raw_input = gr.Textbox(label="📥 Paste Race Field (Top weight on line 1)", placeholder="1 Al Mubhir\n2 Charyn", lines=5)
+            days_input = gr.Textbox(label="📅 Days Since Last Run", placeholder="e.g. 10")
+            market_rank = gr.Dropdown(label="📉 Odds Market Rank", choices=["-", "1st Fav", "2nd Fav", "3rd Fav", "4th Fav", "5th Fav", "6th Fav+"], value="-")
+            track_flags = gr.CheckboxGroup(label="🗺️ Track Factors", choices=["Course (+1)", "Distance (+1)", "C&D (+5)"])
+            form_flags = gr.CheckboxGroup(label="🔥 Yard Fitness Form", choices=["Jockey Form (+2)", "Trainer Form (+2)", "J+T Combo (+4)"])
+            submit_btn = gr.Button("🔥 Run Live Ratings Engine", variant="primary")
+        with gr.Column():
+            gr.Markdown("### 📊 Live Rated Field & 10p Stakes")
+            output_panel = gr.HTML("✨ Enter data on left and tap run to calculate.")
+
+    submit_btn.click(fn=parse_and_score, inputs=[raw_input, days_input, track_flags, market_rank, form_flags], outputs=output_panel)
+
+demo.launch()
+</gradio-file>
+</gradio-lite>
+
+</body>
+</html>
